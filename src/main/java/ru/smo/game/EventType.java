@@ -1,0 +1,10 @@
+package ru.smo.game;
+
+public enum EventType {
+    REQUEST_GENERATED,
+    REQUEST_BUFFERED,
+    REQUEST_REFUSED,
+    REQUEST_SELECTED,
+    REQUEST_SENT_TO_DEVICE,
+    SERVICE_FINISHED
+}
