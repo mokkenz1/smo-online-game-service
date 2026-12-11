@@ -28,6 +28,10 @@ public class EventCalendar {
         events.add(event);
     }
 
+    public void record(Event event) {
+        log.add(event);
+    }
+
     public Event next() {
         Event event = events.poll();
 
