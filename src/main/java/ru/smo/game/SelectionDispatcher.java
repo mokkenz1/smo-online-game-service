@@ -8,25 +8,21 @@ public class SelectionDispatcher {
 
     private final Buffer buffer;
     private final List<Device> devices;
-    private final StatisticsCollector statistics;
     private final EventCalendar calendar;
 
-    private final Deque<Request> currentPacket;
+    private final Deque<Request> currentPacket = new ArrayDeque<>();
 
     private int packetSource = -1;
+    private int activeInPacket = 0;
 
     public SelectionDispatcher(
             Buffer buffer,
             List<Device> devices,
-            StatisticsCollector statistics,
             EventCalendar calendar
     ) {
         this.buffer = buffer;
         this.devices = devices;
-        this.statistics = statistics;
         this.calendar = calendar;
-
-        this.currentPacket = new ArrayDeque<>();
     }
 
     public void onRequestBuffered(double now) {
@@ -34,13 +30,14 @@ public class SelectionDispatcher {
     }
 
     public void onDeviceFree(Device device, double now) {
+        activeInPacket--;
         dispatch(now);
     }
 
     public void onRequestEvicted(Request request) {
-        currentPacket.remove(request);
-
-        if (currentPacket.isEmpty()) {
+        if (currentPacket.remove(request)
+                && currentPacket.isEmpty()
+                && activeInPacket == 0) {
             packetSource = -1;
         }
     }
@@ -58,28 +55,20 @@ public class SelectionDispatcher {
     private void formPacket() {
         packetSource = buffer.getHighestPrioritySource();
 
-        if (packetSource == -1) {
-            return;
+        if (packetSource != -1) {
+            currentPacket.addAll(
+                    buffer.getRequestsBySource(packetSource)
+            );
         }
-
-        currentPacket.addAll(
-                buffer.getRequestsBySource(packetSource)
-        );
-    }
-
-    private Request selectRequest() {
-        return currentPacket.pollFirst();
     }
 
     private void dispatch(double now) {
         while (true) {
-            Device device = findFreeDevice();
-
-            if (device == null) {
-                return;
-            }
-
             if (currentPacket.isEmpty()) {
+                if (activeInPacket > 0) {
+                    return;
+                }
+
                 packetSource = -1;
 
                 if (buffer.isEmpty()) {
@@ -89,15 +78,19 @@ public class SelectionDispatcher {
                 formPacket();
             }
 
-            Request request = selectRequest();
+            Device device = findFreeDevice();
+
+            if (device == null) {
+                return;
+            }
+
+            Request request = currentPacket.pollFirst();
 
             if (request == null) {
                 return;
             }
 
             buffer.take(request);
-
-            statistics.registerWaiting(request);
 
             calendar.record(new Event(
                     now,
@@ -108,6 +101,7 @@ public class SelectionDispatcher {
             ));
 
             device.serve(request, now);
+            activeInPacket++;
 
             calendar.record(new Event(
                     now,
@@ -127,7 +121,11 @@ public class SelectionDispatcher {
         return List.copyOf(currentPacket);
     }
 
+    public int getActiveInPacket() {
+        return activeInPacket;
+    }
+
     public boolean hasActivePacket() {
-        return !currentPacket.isEmpty();
+        return packetSource != -1;
     }
 }

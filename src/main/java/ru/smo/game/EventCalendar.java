@@ -42,6 +42,12 @@ public class EventCalendar {
         return event;
     }
 
+    public void stopGeneration() {
+        events.removeIf(
+                event -> event.getType() == EventType.REQUEST_GENERATED
+        );
+    }
+
     public boolean isEmpty() {
         return events.isEmpty();
     }

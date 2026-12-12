@@ -51,7 +51,7 @@ public class SimulationConfig {
 
     public static SimulationConfig defaults() {
         return new SimulationConfig(
-                3,
+                1,
                 5.0,
                 3,
                 0.05,

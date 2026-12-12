@@ -69,7 +69,7 @@ public class Request {
     }
 
     public double getWaitingTime() {
-        return tServiceStart - tGenerated;
+        return tServiceStart - tBuffered;
     }
 
     public double getBufferWaitingTime() {

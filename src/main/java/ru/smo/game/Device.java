@@ -5,17 +5,13 @@ import java.util.Random;
 public class Device {
 
     private final int id;
-
     private final double a;
     private final double b;
-
     private final Random random;
-
     private final EventCalendar calendar;
     private final StatisticsCollector statistics;
 
     private Request currentRequest;
-
     private double busyUntil;
     private double totalBusyTime;
 
@@ -31,7 +27,6 @@ public class Device {
         this.a = a;
         this.b = b;
         this.random = new Random(seed);
-
         this.calendar = calendar;
         this.statistics = statistics;
     }
@@ -48,12 +43,11 @@ public class Device {
         }
 
         currentRequest = request;
-
         request.setServiceStart(now);
 
-        double serviceTime = nextServiceTime();
+        statistics.registerWaiting(request);
 
-        busyUntil = now + serviceTime;
+        busyUntil = now + nextServiceTime();
 
         calendar.add(new Event(
                 busyUntil,
@@ -72,7 +66,6 @@ public class Device {
         }
 
         Request completed = currentRequest;
-
         completed.setServiceEnd(now);
 
         totalBusyTime += completed.getServiceTime();
@@ -112,8 +105,7 @@ public class Device {
         double busy = totalBusyTime;
 
         if (!isFree()) {
-            busy += totalTime
-                    - currentRequest.getTServiceStart();
+            busy += totalTime - currentRequest.getTServiceStart();
         }
 
         return busy / totalTime;
