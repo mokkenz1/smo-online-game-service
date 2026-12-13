@@ -86,15 +86,16 @@ public class Main {
     }
 
     private static void automaticMode() {
-        Simulator simulator = new Simulator(config);
+        System.out.println(
+                "\nАвтоматическое моделирование запущено..."
+        );
 
-        System.out.println("\nАвтоматическое моделирование запущено...");
+        AutomaticMode.run(config);
 
-        simulator.run();
+        System.out.println(
+                "\nНажмите Enter для возврата в меню."
+        );
 
-        ConsoleView.showSummary(simulator);
-
-        System.out.println("\nНажмите Enter для возврата в меню.");
         scanner.nextLine();
     }
 }

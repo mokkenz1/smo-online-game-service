@@ -20,6 +20,34 @@ enum EventType {
   SERVICE_FINISHED
 }
 
+class Main {
+  - scanner: Scanner
+  - config: SimulationConfig
+  + main(args: String[]): void
+  - stepMode(): void
+  - automaticMode(): void
+}
+
+class SimulationConfig {
+  - sources: int
+  - lambda: double
+  - devices: int
+  - serviceMin: double
+  - serviceMax: double
+  - bufferSize: int
+  - requestLimit: int
+  - seed: long
+  + defaults(): SimulationConfig
+  + getSources(): int
+  + getLambda(): double
+  + getDevices(): int
+  + getServiceMin(): double
+  + getServiceMax(): double
+  + getBufferSize(): int
+  + getRequestLimit(): int
+  + getSeed(): long
+}
+
 class Request {
   - id: int
   - sourceId: int
@@ -47,7 +75,11 @@ class Source {
   + generate(now: double): Request
   - nextInterval(): double
 }
-note bottom of Source : ИБ + ИЗ1:\nnextInterval() = −ln(r) / λ
+note bottom of Source
+  ИБ + ИЗ1:
+  интервалы между генерациями имеют
+  экспоненциальное распределение
+end note
 
 class Buffer {
   - slots: Request[]
@@ -62,12 +94,15 @@ class Buffer {
   + getRequestsBySource(sourceId: int): List<Request>
   + isEmpty(): boolean
   + getPointer(): int
+  + getCapacity(): int
+  + getOccupiedCount(): int
   + getSnapshot(): List<Request>
 }
 note right of Buffer
-  pointer — указатель УБ (Д1ОЗ1, по кольцу)
-  findRefuseCandidate() — Д1ОО2:
-  max номер источника, при равенстве min tGen
+  Д1ОЗ1 — кольцевое размещение.
+  Д1ОО2 — вытеснение заявки
+  источника с наименьшим приоритетом;
+  при равенстве — самой старой заявки.
 end note
 
 class PlacementDispatcher {
@@ -88,13 +123,19 @@ class SelectionDispatcher {
   + onRequestBuffered(now: double): void
   + onDeviceFree(device: Device, now: double): void
   + onRequestEvicted(request: Request): void
+  + hasActivePacket(): boolean
+  + getPacketSource(): int
+  + getPacketSnapshot(): List<Request>
+  + getActiveInPacket(): int
   - findFreeDevice(): Device
   - selectRequest(): Request
   - formPacket(): void
 }
 note right of SelectionDispatcher
-  findFreeDevice() — Д2П1 (с прибора №1)
-  selectRequest() / formPacket() — Д2Б5 (пакет)
+  Д2Б5 — выбор пакета источника
+  с наивысшим приоритетом.
+  Д2П1 — поиск свободного прибора
+  начиная с прибора № 1.
 end note
 
 class Device {
@@ -108,12 +149,19 @@ class Device {
   - calendar: EventCalendar
   - statistics: StatisticsCollector
   + isFree(): boolean
+  + getId(): int
+  + getCurrentRequest(): Request
+  + getBusyUntil(): double
+  + getTotalBusyTime(): double
   + serve(request: Request, now: double): void
   + finish(now: double): Request
   + getUtilization(totalTime: double): double
   - nextServiceTime(): double
 }
-note bottom of Device : ПЗ2:\nnextServiceTime() = a + (b − a)·r
+note bottom of Device
+  ПЗ2 — равномерное распределение
+  времени обслуживания на [a, b].
+end note
 
 class Event {
   - time: double
@@ -147,11 +195,27 @@ class StatisticsCollector {
   + getRefusalProbability(sourceId: int): double
   + getAvgTimeInSystem(sourceId: int): double
   + getAvgWaiting(sourceId: int): double
+  + getWaitingVariance(sourceId: int): double
+  + getServiceVariance(sourceId: int): double
+  + getGenerated(sourceId: int): int
+  + getServed(sourceId: int): int
+  + getRefused(sourceId: int): int
+  + totalGenerated(): int
+  + totalServed(): int
+  + totalRefused(): int
+  + totalRefusalProbability(): double
+  + getTotalAvgWaiting(): double
+  + getTotalAvgService(): double
+  + getTotalAvgSystemTime(): double
   + getDeviceUtilization(device: Device, totalTime: double): double
 }
 
 class Simulator {
+  - config: SimulationConfig
   - currentTime: double
+  - previousTime: double
+  - lastInterval: double
+  - stepNumber: int
   - sources: List<Source>
   - devices: List<Device>
   - buffer: Buffer
@@ -160,18 +224,44 @@ class Simulator {
   - calendar: EventCalendar
   - statistics: StatisticsCollector
   + step(): Event
-  + runAuto(nRequests: int): void
-  - handle(event: Event): void
+  + run(): void
+  + isFinished(): boolean
+  + getCurrentTime(): double
+  + getPreviousTime(): double
+  + getLastInterval(): double
+  + getStepNumber(): int
+  + getStatistics(): StatisticsCollector
+  + getConfig(): SimulationConfig
+  + getBuffer(): Buffer
+  + getDevices(): List<Device>
+  + getSelectionDispatcher(): SelectionDispatcher
 }
 
-class AutoReportView <<ОР1>> {
-  + showSummaryTable(stats: StatisticsCollector): void
+class AutomaticMode {
+  - T: double
+  - DELTA: double
+  - INITIAL_REQUESTS: int
+  - MAX_REQUESTS: int
+  - MAX_ITERATIONS: int
+  + run(baseConfig: SimulationConfig): void
 }
 
-class StepView <<ОД3>> {
-  + showTimeline(log: List<Event>): void
-  + showState(buffer: Buffer, devices: List<Device>): void
+class ConsoleView {
+  + showHeader(): void
+  + showStep(simulator: Simulator, event: Event): void
+  + showSummary(simulator: Simulator): void
 }
+
+Main --> SimulationConfig : defaults()
+Main --> ConsoleView : отображение меню и режимов
+Main --> Simulator : пошаговый запуск
+Main --> AutomaticMode : автоматический запуск
+
+AutomaticMode ..> SimulationConfig : создаёт конфигурации итераций
+AutomaticMode --> Simulator : запускает моделирование
+AutomaticMode --> ConsoleView : выводит итоговую статистику
+ConsoleView ..> Simulator : получает состояние и статистику
+ConsoleView ..> Event : отображает событие
 
 Simulator *-- "1..*" Source
 Simulator *-- "1..*" Device
@@ -180,8 +270,9 @@ Simulator *-- "1" PlacementDispatcher
 Simulator *-- "1" SelectionDispatcher
 Simulator *-- "1" EventCalendar
 Simulator *-- "1" StatisticsCollector
+Simulator --> SimulationConfig
 
-Source ..> Request : <<create>>
+Source ..> Request : create
 Source --> PlacementDispatcher : place(request)
 PlacementDispatcher --> Buffer : put / evict
 PlacementDispatcher --> SelectionDispatcher : onRequestBuffered()
@@ -194,6 +285,4 @@ Request --> ActionType
 EventCalendar o-- "0..*" Event
 Event --> EventType
 Event --> Request
-StepView ..> Simulator
-AutoReportView ..> StatisticsCollector
 @enduml
